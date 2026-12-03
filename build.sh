@@ -92,21 +92,11 @@ if [ -n "$AGS" ]; then
 fi
 # ============================================================
 
-# ============================================================
-# ADDRESS BAR DIVIDER (thin grey line under the toolbar) -> gone
-# ============================================================
-FDT=$(find iceraven-patched -name 'FullDisplayToolbarKt$$ExternalSyntheticLambda1.smali' | head -n1)
-if [ -n "$FDT" ]; then
-  sed -i 's#^\([[:space:]]*\)invoke-static.*Landroidx/compose/material3/DividerKt;->HorizontalDivider-9IZ8Weo(.*#\1nop#' "$FDT"
-  if grep -q 'DividerKt;->HorizontalDivider-9IZ8Weo' "$FDT"; then
-    echo "[OLED] WARN: address bar divider not removed: $FDT"
-  else
-    echo "[OLED] address bar divider (grey line) removed"
-  fi
-else
-  echo "[OLED] WARN: FullDisplayToolbarKt lambda not found"
-fi
-# ============================================================
+# address bar divider (grey line) -> gone
+find iceraven-patched -name 'FullDisplayToolbarKt$$ExternalSyntheticLambda1.smali' -exec sed -i 's#^\([[:space:]]*\)invoke-static.*DividerKt;->HorizontalDivider-9IZ8Weo(.*#\1nop#' {} +
+
+# splash background #210340 -> black (logo untouched)
+find iceraven-patched/res -name '*.xml' -exec sed -i 's/#ff210340/#ff000000/g; s/#210340/#ff000000/g' {} +
 
 # Strip undeclared Glance attribute (upstream 2.53.0) so aapt2 can link
 find iceraven-patched/res -name 'glance_*.xml' -exec sed -i 's/ app:glance_isTopLevelLayout="[^"]*"//' {} +
