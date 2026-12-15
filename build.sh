@@ -6,26 +6,37 @@ java -jar apktool.jar d iceraven.apk -o iceraven-patched
 rm -rf iceraven-patched/META-INF
 
 # ============================================================
-# Iceraven 2.55+ is R8-obfuscated (21,624 / 39,847 classes have
-# <=3-char names), so every *.smali class-path patch is dead.
-# The UI colours come from RESOURCES, which are NOT obfuscated.
+# Iceraven 2.55 turned on R8 obfuscation (Bug 2071819), so every
+# *.smali class-path patch is dead. Colours come from RESOURCES.
 #
-# Diagnosis: the grey panels are the Material3 default dark
-# scheme, not the Fenix palette:
-#   m3_sys_color_dark_surface_container_high = m3_ref_palette_neutral17 = #ff2b2930
-# (that exact value matches the 3-dot menu sheet).
+# The grey panels are NOT a palette value: the app theme inherits
+# Material3's elevation overlay
+#     elevationOverlayColor = ?colorPrimary   (light lavender)
+#     elevationOverlayEnabled = true
+# so every elevated surface is painted as
+#     base surface colour + primary * elevation alpha
+# e.g. black + lavender = #26272c / #2a2a2e (values that exist
+# nowhere in the dex or in resources -> they are blended).
+# Blackening the base colours can never remove that film.
 # ============================================================
 
-# ---- M3 dark scheme -> black (what the Compose UI actually uses) ----
+# ---- kill the Material3 elevation tint ----
+SV=iceraven-patched/res/values/styles.xml
+if [ -f "$SV" ]; then
+  sed -i 's|<item name="elevationOverlayEnabled">true</item>|<item name="elevationOverlayEnabled">false</item>|g' "$SV"
+  sed -i 's|<item name="elevationOverlayColor">?colorPrimary</item>|<item name="elevationOverlayColor">@android:color/transparent</item>|g' "$SV"
+  sed -i 's|<item name="elevationOverlayColor">?colorOnSurface</item>|<item name="elevationOverlayColor">@android:color/transparent</item>|g' "$SV"
+  echo "[OLED] elevation overlay tint disabled"
+fi
+
+# ---- M3 dark scheme -> black ----
 MV=iceraven-patched/res/values/colors.xml
 if [ -f "$MV" ]; then
   sed -i -E 's@<color name="m3_ref_palette_neutral(4|6|10|12|17|20|22|24)">[^<]*</color>@<color name="m3_ref_palette_neutral\1">#ff000000</color>@g' "$MV"
   sed -i -E 's@<color name="m3_sys_color_dark_(background|surface|surface_dim|surface_bright|surface_container|surface_container_high|surface_container_highest|surface_container_low|surface_container_lowest|surface_variant)">[^<]*</color>@<color name="m3_sys_color_dark_\1">#ff000000</color>@g' "$MV"
   echo "[OLED] M3 dark scheme -> black"
-fi
 
-# ---- Fenix Nova palette (light+dark greys, private violet) -> black ----
-if [ -f "$MV" ]; then
+  # ---- Fenix Nova palette (dark greys + private violet) -> black ----
   sed -i 's|#ff515054|#ff000000|g; s|#ff3f3e42|#ff000000|g; s|#ff312f33|#ff000000|g; s|#ff252428|#ff000000|g; s|#ff1d1b1f|#ff000000|g; s|#ff171519|#ff000000|g; s|#ff131215|#ff000000|g; s|#ff121114|#ff000000|g' "$MV"
   sed -i 's|#ff180e30|#ff000000|g; s|#ff281d44|#ff000000|g; s|#ff3e315f|#ff000000|g; s|#ff584a7d|#ff000000|g; s|#b2180e30|#ff000000|g' "$MV"
   echo "[OLED] Nova palette -> black"
