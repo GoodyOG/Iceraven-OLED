@@ -6,97 +6,38 @@ wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.0/apktool
 java -jar apktool.jar d iceraven.apk -o iceraven-patched
 rm -rf iceraven-patched/META-INF
 
-# ---- Color patching ----
-
-# Legacy XML views (toolbar/webview chrome)
-COLORS=iceraven-patched/res/values-night/colors.xml
-if [ -f "$COLORS" ]; then
-  sed -i 's/<color name="fx_mobile_surface">.*/<color name="fx_mobile_surface">#ff000000<\/color>/g' "$COLORS"
-  sed -i 's/<color name="fx_mobile_background">.*/<color name="fx_mobile_background">#ff000000<\/color>/g' "$COLORS"
-  sed -i 's/<color name="fx_mobile_layer_color_2">.*/<color name="fx_mobile_layer_color_2">@color\/photonDarkGrey90<\/color>/g' "$COLORS"
-  echo "[OLED] values-night/colors.xml patched"
-fi
-
-# PhotonColors.smali: DarkGrey90 #15141A -> black
-PH=$(find iceraven-patched -path '*/mozilla/components/ui/colors/PhotonColors.smali' | head -n1)
-if [ -n "$PH" ]; then
-  sed -i 's/ff15141a/ff000000/g' "$PH"
-  echo "[OLED] PhotonColors patched: $PH"
-fi
-
-# NovaColors.smali: new dark surfaces (Gray65/70/75/80/85) -> black
-NC=$(find iceraven-patched -path '*/mozilla/components/ui/colors/NovaColors.smali' | head -n1)
-if [ -n "$NC" ]; then
-  sed -i 's/ff312f33/ff000000/g; s/ff252428/ff000000/g; s/ff1d1b1f/ff000000/g; s/ff171519/ff000000/g; s/ff131215/ff000000/g' "$NC"
-  echo "[OLED] NovaColors dark surfaces -> black"
-fi
-
 # ============================================================
-# PRIVATE / INCOGNITO OLED 
+# NOTE (Iceraven 2.55+): the APK is now R8-obfuscated.
+# Every mozilla.components.* and androidx.* class AND field name is
+# renamed (verified: 21,624 of 39,847 classes have <=3-char names),
+# so the old *.smali patches (PhotonColors, NovaColors, AcornColorsKt,
+# ColorDarkTokens, AcornGradientSchemeKt, GeckoView, HorizontalDivider)
+# matched nothing and silently did nothing.
+# The palette now lives in RESOURCES, which are NOT obfuscated.
 # ============================================================
 
-# 1) fx_mobile_private_surface -> black
-#    Private window background + status bar (the huge solid
-#    #180E30 region) via HomepageEdgeToEdgeFeature.
-for C in iceraven-patched/res/values/colors.xml iceraven-patched/res/values-night/colors.xml; do
-  if [ -f "$C" ]; then
-    sed -i 's/<color name="fx_mobile_private_surface">.*/<color name="fx_mobile_private_surface">#ff000000<\/color>/g' "$C"
-    echo "[OLED] $C: fx_mobile_private_surface -> black"
-  fi
-done
-
-# 2) NovaColors dark-violet family -> black
-#    Private scheme surfaces: toolbar #281D44=VioletDesaturated80,
-#    home #180E30=VioletDesaturated90, all fields NUCLEAR blackens.
-if [ -n "$NC" ]; then
-  sed -i 's/ff180e30/ff000000/g; s/ff281d44/ff000000/g; s/ff3e315f/ff000000/g; s/ff584a7d/ff000000/g; s/ff3e2976/ff000000/g; s/ff5939a8/ff000000/g; s/80180e30/ff000000/g; s/b2180e30/ff000000/g; s/80711d08/ff000000/g' "$NC"
-  echo "[OLED] NovaColors violet family -> black"
+# ---- Nova palette: dark surfaces + private violet family -> black ----
+NV=iceraven-patched/res/values/colors.xml
+if [ -f "$NV" ]; then
+  sed -i 's|#ff515054|#ff000000|g; s|#ff3f3e42|#ff000000|g; s|#ff312f33|#ff000000|g; s|#ff252428|#ff000000|g; s|#ff1d1b1f|#ff000000|g; s|#ff171519|#ff000000|g; s|#ff131215|#ff000000|g; s|#ff121114|#ff000000|g' "$NV"
+  sed -i 's|#ff180e30|#ff000000|g; s|#ff281d44|#ff000000|g; s|#ff3e315f|#ff000000|g; s|#ff584a7d|#ff000000|g; s|#b2180e30|#ff000000|g' "$NV"
+  echo "[OLED] Nova palette -> black"
 fi
 
-# 3) AcornColorsKt private palette + private scheme inline colors -> black
-#    #11042B = private layerGradientStart + surfaceContainer color,
-#    #20163A / #0D0321 = private scheme surfaces.
-AC=$(find iceraven-patched -path '*/mozilla/components/compose/base/theme/AcornColorsKt.smali' | head -n1)
-if [ -n "$AC" ]; then
-  sed -i 's/0xff11042b/0xff000000/g; s/0xff20163a/0xff000000/g; s/0xff0d0321/0xff000000/g' "$AC"
-  echo "[OLED] AcornColorsKt private colors -> black"
+# ---- dark theme surface roles -> black (night only, keeps light theme sane) ----
+CN=iceraven-patched/res/values-night/colors.xml
+if [ -f "$CN" ]; then
+  for K in fx_mobile_surface fx_mobile_background fx_mobile_private_surface fx_mobile_surface_bright fx_mobile_surface_container fx_mobile_surface_container_high fx_mobile_surface_container_highest fx_mobile_surface_container_low fx_mobile_surface_container_lowest fx_mobile_surface_container_selected fx_mobile_surface_dim fx_mobile_surface_variant fx_mobile_layer_color_2 fx_mobile_sheet_outline search_bar_widget_background search_bar_widget_button_background search_bar_widget_divider; do
+    sed -i "s|<color name=\"$K\">[^<]*</color>|<color name=\"$K\">#ff000000</color>|g" "$CN"
+  done
+  echo "[OLED] night surface roles -> black"
 fi
 
-# ============================================================
-# END private / incognito OLED
-# ============================================================
-
-# M3 dark defaults: Background/Surface/SurfaceDim (PaletteTokens.Neutral6) -> black
-CDT=$(find iceraven-patched -path '*/androidx/compose/material3/tokens/ColorDarkTokens.smali' | head -n1)
-if [ -n "$CDT" ]; then
-  sed -i 's#sget-wide v0, Landroidx/compose/material3/tokens/PaletteTokens;->Neutral6:J#const-wide v0, 0xff000000L#' "$CDT"
-  echo "[OLED] ColorDarkTokens patched (M3 background/surface)"
-fi
-
-# GeckoView loading/cover background (#2A2A2E -> black)
-find iceraven-patched -path '*/org/mozilla/geckoview/GeckoView.smali' -exec sed -i 's/-0xd5d5d2/-0x1000000/g' {} +
-find iceraven-patched -path '*/mozilla/components/browser/engine/gecko/GeckoEngineView.smali' -exec sed -i 's/-0xd5d5d2/-0x1000000/g' {} +
-echo "[OLED] GeckoView loading background -> black"
-
-# ============================================================
-# TAB BAR (tab strip) + STATUS BAR OLED
-# ============================================================
-AGS=$(find iceraven-patched -path '*/mozilla/components/compose/base/theme/AcornGradientSchemeKt.smali' | head -n1)
-if [ -n "$AGS" ]; then
-  sed -i -E 's#sget-wide ([vp][0-9]+), Lmozilla/components/ui/colors/NovaColors;->(VioletDesaturated90A40|Orange70A50|VioletDesaturated80|Violet10A50|Orange10A50):J#const-wide \1, 0xff000000L#' "$AGS"
-  if grep -q 'NovaColors;->\(VioletDesaturated90A40\|Orange70A50\|VioletDesaturated80\|Violet10A50\|Orange10A50\):J' "$AGS"; then
-    echo "[OLED] WARN: accentSubtle colors not fully patched: $AGS"
-  else
-    echo "[OLED] tab bar + status bar (accentSubtle) -> black"
-  fi
-fi
-# ============================================================
-
-# address bar divider (grey line) -> gone
-find iceraven-patched -name 'FullDisplayToolbarKt$$ExternalSyntheticLambda1.smali' -exec sed -i 's#^\([[:space:]]*\)invoke-static.*DividerKt;->HorizontalDivider-9IZ8Weo(.*#\1nop#' {} +
-
-# splash background #210340 -> black (logo untouched)
+# ---- splash background (logo drawable untouched) ----
 find iceraven-patched/res -name '*.xml' -exec sed -i 's/#ff210340/#ff000000/g; s/#210340/#ff000000/g' {} +
+
+# ---- purple homepage gradient + glance widget backgrounds -> black ----
+find iceraven-patched/res -name '*.xml' -exec sed -i 's/#ff0a1a3b/#ff000000/g; s/#ff293564/#ff000000/g; s/#ff20333d/#ff000000/g' {} +
 
 # Strip undeclared Glance attribute (upstream 2.53.0) so aapt2 can link
 find iceraven-patched/res -name 'glance_*.xml' -exec sed -i 's/ app:glance_isTopLevelLayout="[^"]*"//' {} +
